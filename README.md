@@ -58,8 +58,10 @@ other machines. Which files belong to which profile is listed in
   `Personal-Mac/.claude/skills/sysdiag`) explains an alert from that history
 - Claude Code hooks (`Personal-Mac/.claude/hooks`, merged into
   `~/.claude/settings.json`): unread syswatch alerts show up when a session
-  starts, and Ghostty sends a notification when Claude finishes, fails or
-  needs you (skipped while Ghostty is the front app)
+  starts, and a notification comes when Claude finishes, fails or needs you.
+  It is skipped only while Ghostty shows that session's tmux window; from
+  another tmux window, clicking it switches there. Log:
+  `~/.local/state/claude-notify.log`
 
 **On WSL** (Ubuntu or Debian)
 - apt packages from `packages/apt.txt`

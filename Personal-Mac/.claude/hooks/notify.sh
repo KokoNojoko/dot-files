@@ -1,9 +1,13 @@
 #!/bin/bash
 # Claude Code hook: tell me when Claude finishes, fails, or needs me.
 #
-# Sends a Ghostty desktop notification. Clicking it brings that Ghostty window
-# forward, and AeroSpace switches to its workspace. It also rings the terminal
-# bell, so tmux marks the window and Ghostty puts a bell in the tab title.
+# Always rings the terminal bell, so tmux marks the session's window with "!".
+# Then it picks a banner by what you're looking at:
+#   - another app in front (Safari...): a Ghostty notification. Clicking it brings
+#     Ghostty forward, and AeroSpace switches to its workspace.
+#   - Ghostty in front, but on another tmux window: a terminal-notifier banner.
+#     Clicking it switches tmux to this session's window.
+#   - Ghostty in front on this session's window: no banner, you can see it.
 #
 # Wired in ~/.claude/settings.json for Stop, StopFailure and Notification.
 # Reads the hook's JSON on stdin and always exits 0, so it never blocks Claude.
@@ -11,6 +15,14 @@
 # How it reaches Ghostty: hooks have no terminal of their own, so this looks up
 # the terminal Claude runs in. Inside tmux, tmux would swallow the notification
 # escape code, so it writes to the tmux client's terminal (the Ghostty one).
+
+# Every run adds one line to this log, so you can see why a banner did or didn't show.
+LOG="$HOME/.local/state/claude-notify.log"
+log() {
+    mkdir -p "${LOG%/*}"
+    echo "$(date '+%Y-%m-%d %H:%M:%S') ${event:-?} pane=${TMUX_PANE:-none} front=${front_id:-?} tty=${client_tty:-none}: $1" >> "$LOG"
+    (( $(wc -l < "$LOG") > 500 )) && tail -n 300 "$LOG" > "$LOG.tmp" && mv "$LOG.tmp" "$LOG"
+}
 
 input=$(cat)
 field() { /usr/bin/jq -r "$1 // empty" <<< "$input" 2>/dev/null; }
@@ -46,10 +58,11 @@ case $event in
         type=$(field .notification_type)
         body=$(field .message | first_line)
         # "Waiting for your input" repeats the Stop notification a minute later.
-        [[ $type == idle_prompt || $body == *"waiting for your input"* ]] && exit 0
+        [[ $type == idle_prompt || $body == *"waiting for your input"* ]] && { log "skipped: idle reminder"; exit 0; }
         title="⏳ Claude needs you · $project"
         body=${body:-Check the terminal.} ;;
     *)
+        log "skipped: unknown event"
         exit 0 ;;
 esac
 
@@ -72,20 +85,43 @@ fi
 # The bell is cheap and harmless, so always ring it.
 [[ -w $pane_tty ]] && printf '\a' > "$pane_tty"
 
-# Skip the banner if Ghostty is already the front app: you're looking at it.
-front=$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null)
-[[ $front == *com.mitchellh.ghostty* && -z ${NOTIFY_FORCE:-} ]] && exit 0
-
 # The notification escape code can't contain control characters, and ";" ends the title.
 clean() { tr -d '\000-\037\177' <<< "$1"; }
 title=$(clean "${title//;/,}")
 body=$(clean "$body")
+notifier=/opt/homebrew/bin/terminal-notifier
+
+# NOTIFY_FRONT=<bundle id> fakes the front app, for testing.
+front_id=${NOTIFY_FRONT:-$(lsappinfo info -only bundleid "$(lsappinfo front)" 2>/dev/null | sed -nE 's/.*bundleID="?([^"]*)"?.*/\1/p' | head -1)}
+if [[ $front_id == com.mitchellh.ghostty && -z ${NOTIFY_FORCE:-} ]]; then
+    # Is this session's window the one tmux is showing? Outside tmux, assume yes.
+    shown="1 1"
+    [[ -n $pane_tty && -n ${TMUX:-} ]] &&
+        shown=$("$tmux_bin" display-message -p -t "$TMUX_PANE" '#{window_active} #{?session_attached,1,0}' 2>/dev/null)
+    [[ $shown == "1 1" ]] && { log "skipped banner: Ghostty is showing this session"; exit 0; }
+
+    if [[ -x $notifier ]]; then
+        # Clicking runs tmux on this tmux server (its socket is the first field of $TMUX).
+        socket=${TMUX%%,*}
+        "$notifier" -title "$title" -message "$body" -group "claude-$TMUX_PANE" \
+            -activate com.mitchellh.ghostty \
+            -execute "'$tmux_bin' -S '$socket' select-window -t '$TMUX_PANE' \\; select-pane -t '$TMUX_PANE'" >/dev/null 2>&1
+        log "sent terminal-notifier banner (Ghostty is on another tmux window): $title | $body"
+    else
+        log "no banner: Ghostty is on another tmux window and terminal-notifier is missing"
+    fi
+    exit 0
+fi
 
 if [[ -w $client_tty ]]; then
-    printf '\033]777;notify;%s;%s\007' "$title" "$body" > "$client_tty"
-elif [[ -x /opt/homebrew/bin/terminal-notifier ]]; then
+    printf '\033]777;notify;%s;%s\007' "$title" "$body" > "$client_tty" &&
+        log "sent Ghostty banner: $title | $body"
+elif [[ -x $notifier ]]; then
     # Not in a terminal Claude can reach (e.g. an IDE): use a plain macOS banner.
-    /opt/homebrew/bin/terminal-notifier -title "$title" -message "$body" \
+    "$notifier" -title "$title" -message "$body" \
         -activate com.mitchellh.ghostty -group "claude-$project" >/dev/null 2>&1
+    log "sent terminal-notifier banner (no terminal found): $title"
+else
+    log "no banner: no terminal and no terminal-notifier"
 fi
 exit 0
