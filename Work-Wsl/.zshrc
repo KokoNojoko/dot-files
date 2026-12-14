@@ -85,6 +85,17 @@ if [[ "$OS_TYPE" == "wsl" ]]; then
     # Fix interop for some WSL setups
     export WSL_INTEROP_PATH="/run/WSL"
 
+    # Sessions started through `login` (systemd) lose the Windows PATH; restore it
+    for _winpath in \
+        "/mnt/c/WINDOWS/system32" "/mnt/c/WINDOWS" "/mnt/c/WINDOWS/System32/Wbem" \
+        "/mnt/c/WINDOWS/System32/WindowsPowerShell/v1.0/" "/mnt/c/WINDOWS/System32/OpenSSH/" \
+        "/mnt/c/Program Files/WSL/" "/mnt/c/Program Files/glzr.io/GlazeWM/cli" \
+        "/mnt/c/Program Files/glzr.io/Zebar/" \
+        "/mnt/c/Users/boikobetso.nojoko/AppData/Local/Microsoft/WindowsApps"; do
+        [[ -d "$_winpath" && ":$PATH:" != *":$_winpath:"* ]] && PATH="$PATH:$_winpath"
+    done
+    unset _winpath
+
     # Windows home directory shortcut
     export WINHOME="/mnt/c/Users/$(cmd.exe /c 'echo %USERNAME%' 2>/dev/null | tr -d '\r')"
     alias cdwin='cd "$WINHOME"'
