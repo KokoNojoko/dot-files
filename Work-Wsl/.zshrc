@@ -99,6 +99,9 @@ if [[ "$OS_TYPE" == "wsl" ]]; then
     # Windows home directory shortcut
     export WINHOME="/mnt/c/Users/$(cmd.exe /c 'echo %USERNAME%' 2>/dev/null | tr -d '\r')"
     alias cdwin='cd "$WINHOME"'
+
+    # Point ssh-add (and anything else that reads SSH_AUTH_SOCK) at the systemd ssh-agent
+    [[ -z "$SSH_AUTH_SOCK" && -S "$XDG_RUNTIME_DIR/openssh_agent" ]] && export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/openssh_agent"
 fi
 
 if [[ "$OS_TYPE" == "linux" ]]; then
