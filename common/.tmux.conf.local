@@ -248,8 +248,8 @@ bind-key M display-menu -T "#[align=centre]Dotfiles" -x C -y C \
 bind-key g display-popup -d "#{pane_current_path}" -w 80% -h 80% -E "lazygit"
 bind-key D display-popup -w 90% -h 90% -E "lazydocker"
 bind-key s display-popup -d "#{pane_current_path}" -w 80% -h 80% -E "lazysql"
-bind-key J display-popup -w 60% -h 60% -E "tmux list-sessions | sed -E 's/:.*$//' | fzf --reverse | xargs tmux switch-client -t"
-bind-key K display-popup -w 60% -h 60% -E "tmux list-sessions | sed 's/:.*//' | fzf --multi --prompt='Kill sessions > ' | xargs -r tmux kill-session -t"
+bind-key J display-popup -w 60% -h 60% -E "tmux list-sessions | sed -E 's/:.*$//' | fzf --reverse | xargs -I{} tmux switch-client -t {}"
+bind-key K display-popup -w 60% -h 60% -E "tmux list-sessions | sed 's/:.*//' | fzf --multi --prompt='Kill sessions > ' | xargs -I{} tmux kill-session -t {}"
 
 # ------------------------------------------------------------------------------
 
